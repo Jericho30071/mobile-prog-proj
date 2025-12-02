@@ -1,6 +1,17 @@
 {
-  "extends": "expo/tsconfig.base",
+  "extends": "expo/tsconfig.base", // or remove "extends" if not using Expo
   "compilerOptions": {
-    "strict": true
-  }
+    "target": "es2017",
+    "module": "esnext",
+    "lib": ["es2017"],
+    "jsx": "react-native",
+    "strict": true,
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["nativewind/types"],
+    "baseUrl": "."
+  },
+  "include": ["App.tsx", "index.ts", "src/**/*"]
 }
