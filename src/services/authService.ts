@@ -1,13 +1,29 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import axios from "axios";
+
+// ============================================
+// API CONFIGURATION
+// Professor's API - CITC USTP CDO
+// ============================================
+const API_BASE_URL = 'https://citc-ustpcdo.com/api/v1/';
 
 // ============================================
 // USER INTERFACE
-// Defines the structure of a user object
+// Defines the structure of a user object from API
 // ============================================
 export interface User {
-  id: string;      // Unique user identifier
-  name: string;    // User's display name
-  email: string;   // User's email address
+  id: string;           // Unique user identifier
+  name: string;         // User's display name
+  email: string;        // User's email address
+  id_number?: string;   // ID number used for login
+  first_name?: string;  // First name from API
+  last_name?: string;   // Last name from API
+  department?: {
+    id: number;
+    name: string;
+    code: string;
+    college: number;
+  };
 }
 
 // ============================================
@@ -45,7 +61,7 @@ const generateUserId = (): string => {
 
 // Validate email format
 export const validateEmail = (email: string): boolean => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const emailRegex = /^[a-zA-Z0-9.*%=]+@[a-zA-Z]{2,}\.([a-zA-Z]{2,}.[a-zA-Z]{2,}|[a-zA-Z]{2,})$/;
   return emailRegex.test(email);
 };
 
@@ -55,6 +71,7 @@ export const validatePassword = (password: string): boolean => {
 };
 
 // Login function - validates credentials and returns auth token
+// Uses ID Number for authentication (reverting based on API response)
 export const login = async (
   email: string,
   password: string
@@ -63,13 +80,21 @@ export const login = async (
   const trimmedEmail = email.trim().toLowerCase();
   const trimmedPassword = password.trim();
 
-  // Validate email
+  // Validate email or ID number
   if (!trimmedEmail) {
-    return { success: false, error: "Email is required" };
+    return { success: false, error: "Email or ID number is required" };
   }
-  if (!validateEmail(trimmedEmail)) {
-    return { success: false, error: "Please enter a valid email address" };
+  
+  // Check if it's an email format or ID number (digits)
+  const isEmail = validateEmail(trimmedEmail);
+  const isIdNumber = /^\d+$/.test(trimmedEmail);
+  
+  if (!isEmail && !isIdNumber) {
+    return { success: false, error: "Please enter a valid email address or ID number" };
   }
+
+  // Try both email and id_number fields
+  console.log("[API] Will try both email and id_number fields for login");
 
   // Validate password
   if (!trimmedPassword) {
@@ -79,61 +104,167 @@ export const login = async (
     return { success: false, error: "Password must be at least 6 characters" };
   }
 
-  // In a real app, you would call your backend API here
-  // For demo purposes, we'll simulate a successful login
-
-  // Check if user exists in storage (for demo - registered users)
-  const storedUsers = await AsyncStorage.getItem("registered_users");
-  let users: Array<{ email: string; password: string; name: string }> = [];
+  // ============================================
+  // CALL API FOR LOGIN (Token-Based Auth)
+  // Endpoint: POST /auth/token/login/
+  // Body: { email, password }
+  // Response: { auth_token }
+  // ============================================
   
-  if (storedUsers) {
-    users = JSON.parse(storedUsers);
-  }
-
-  // Find user or allow any valid email/password for demo
-  let userName = "User";
-  const existingUser = users.find(u => u.email === trimmedEmail);
+  // Create axios instance for API
+  const api = axios.create({
+    baseURL: API_BASE_URL,
+    timeout: 30000, // Increased timeout to 30 seconds
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json'
+    }
+  });
   
-  if (existingUser) {
-    // Check password for registered users
-    if (existingUser.password !== trimmedPassword) {
+  try {
+    console.log("\n========== API LOGIN REQUEST ==========");
+    console.log("[API] Testing connectivity to:", API_BASE_URL);
+    
+    // First test basic connectivity
+    try {
+      await api.get("/", { timeout: 10000 });
+      console.log("[API] Server is reachable");
+    } catch (connectivityError: any) {
+      console.log("[API] Connectivity test failed:", connectivityError.message);
+      if (connectivityError.code === 'ECONNABORTED') {
+        return { 
+          success: false, 
+          error: "Cannot connect to server - Please check if the server is running and accessible" 
+        };
+      }
+    }
+    
+    console.log("[API] POST", API_BASE_URL + "auth/token/login/");
+    
+    // Try login with email first
+    console.log("[API] Trying login with email field...");
+    console.log("[API] Request Body:", JSON.stringify({ 
+      email: trimmedEmail, 
+      password: "******" // Don't log actual password
+    }));
+    
+    let loginResponse;
+    try {
+      loginResponse = await api.post("auth/token/login/", {
+        email: trimmedEmail,
+        password: trimmedPassword
+      });
+      console.log("[API] Email login successful!");
+    } catch (emailError: any) {
+      console.log("[API] Email login failed, trying with id_number...");
+      
+      // Try with id_number field (using email as id_number)
+      console.log("[API] Request Body:", JSON.stringify({ 
+        id_number: trimmedEmail, 
+        password: "******" // Don't log actual password
+      }));
+      
+      loginResponse = await api.post("auth/token/login/", {
+        id_number: trimmedEmail,
+        password: trimmedPassword
+      });
+      console.log("[API] ID number login successful!");
+    }
+    
+    console.log("[API] Login Response Status:", loginResponse.status);
+    console.log("[API] Auth Token:", loginResponse.data.auth_token);
+    
+    const authTokenValue = loginResponse.data.auth_token;
+    
+    // Step 2: Get user profile
+    console.log("\n[API] GET", API_BASE_URL + "auth/users/me/");
+    const profileResponse = await api.get("auth/users/me/", {
+      headers: {
+        'Authorization': `Token ${authTokenValue}`
+      }
+    });
+    
+    console.log("[API] Profile Response Status:", profileResponse.status);
+    console.log("[API] User Data:", JSON.stringify(profileResponse.data, null, 2));
+    
+    const userData = profileResponse.data;
+    
+    // Log user credentials to console
+    console.log("\n========== USER CREDENTIALS ==========");
+    console.log("[USER] ID:", userData.id);
+    console.log("[USER] Name:", `${userData.first_name} ${userData.last_name}`);
+    console.log("[USER] Email:", userData.email);
+    console.log("[USER] ID Number:", userData.id_number);
+    if (userData.department) {
+      console.log("[USER] Department:", userData.department.name);
+    }
+    console.log("====================================\n");
+    
+    // Create user object from API response
+    const user: User = {
+      id: userData.id?.toString() || generateUserId(),
+      name: `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || trimmedEmail,
+      email: userData.email || trimmedEmail,
+      id_number: userData.id_number,
+      first_name: userData.first_name,
+      last_name: userData.last_name,
+      department: userData.department,
+    };
+
+    // Create AuthToken from API response
+    const authToken: AuthToken = {
+      token: authTokenValue,
+      user,
+      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000, // 7 days
+    };
+
+    // Persist to storage
+    await AsyncStorage.setItem(AUTH_TOKEN_KEY, JSON.stringify(authToken));
+    await AsyncStorage.setItem(USER_DATA_KEY, JSON.stringify(user));
+    await AsyncStorage.setItem("profile", JSON.stringify({ name: user.name, email: user.email }));
+
+    console.log("✅ LOGIN SUCCESSFUL!");
+    console.log("Logged in as:", user.name);
+    
+    return { success: true, authToken };
+    
+  } catch (apiError: any) {
+    console.log("\n========== API LOGIN ERROR ==========");
+    console.log("[ERROR] Status:", apiError.response?.status);
+    console.log("[ERROR] Message:", apiError.message);
+    if (apiError.response?.data) {
+      console.log("[ERROR] Response:", JSON.stringify(apiError.response.data, null, 2));
+    }
+    console.log("=====================================\n");
+    
+    // Handle specific error cases
+    if (apiError.code === 'ECONNABORTED') {
+      return { 
+        success: false, 
+        error: "Request timeout - The server is taking too long to respond. Please check your connection and try again." 
+      };
+    }
+    
+    if (apiError.code === 'ERR_NETWORK') {
+      return { success: false, error: "Network error - Cannot reach server" };
+    }
+    
+    if (apiError.response?.status === 400) {
+      const errorData = apiError.response.data;
+      return { success: false, error: errorData?.non_field_errors?.[0] || "Invalid credentials" };
+    }
+    
+    if (apiError.response?.status === 401) {
       return { success: false, error: "Invalid email or password" };
     }
-    userName = existingUser.name;
-  } else {
-    // For demo: extract name from email
-    userName = trimmedEmail.split("@")[0].replace(/[._]/g, " ");
-    userName = userName.charAt(0).toUpperCase() + userName.slice(1);
+    
+    // Return error message from API or generic error
+    const errorMessage = apiError.response?.data?.non_field_errors?.[0]
+      || apiError.response?.data?.message 
+      || apiError.response?.data?.error 
+      || "Invalid email or password";
+    return { success: false, error: errorMessage };
   }
-
-  // ============================================
-  // GENERATE AUTH TOKEN (LOGIN)
-  // Create user object and authentication token
-  // ============================================
-  const user: User = {
-    id: generateUserId(),      // Generate unique user ID
-    name: userName,            // User's name from registration or email
-    email: trimmedEmail,       // Validated email address
-  };
-
-  // Create the AuthToken object that will be used for session management
-  const authToken: AuthToken = {
-    token: generateToken(),                           // 64-char random token
-    user,                                             // Attach user data to token
-    expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000, // Expires in 7 days
-  };
-
-  // ============================================
-  // PERSIST AUTH TOKEN TO STORAGE
-  // Save token and user data to AsyncStorage
-  // ============================================
-  await AsyncStorage.setItem(AUTH_TOKEN_KEY, JSON.stringify(authToken));  // Store full token
-  await AsyncStorage.setItem(USER_DATA_KEY, JSON.stringify(user));        // Store user separately
-
-  // Also update profile for ProfileScreen
-  await AsyncStorage.setItem("profile", JSON.stringify({ name: user.name, email: user.email }));
-
-  return { success: true, authToken };
 };
 
 // Signup function
@@ -271,4 +402,47 @@ export const logout = async (): Promise<void> => {
 export const isAuthenticated = async (): Promise<boolean> => {
   const token = await getAuthToken();  // Attempt to get valid token
   return token !== null;               // True if token exists and is valid
+};
+
+// Test API connectivity
+export const testApiConnectivity = async (): Promise<{ success: boolean; error?: string }> => {
+  try {
+    console.log("[API] Testing connectivity to:", API_BASE_URL);
+    
+    const api = axios.create({
+      baseURL: API_BASE_URL,
+      timeout: 10000,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      }
+    });
+    
+    // Try to reach the server
+    const response = await api.get("/");
+    console.log("[API] Server reachable - Status:", response.status);
+    
+    return { success: true };
+  } catch (error: any) {
+    console.log("[API] Connectivity test failed:", error.message);
+    
+    if (error.code === 'ECONNABORTED') {
+      return { 
+        success: false, 
+        error: "Connection timeout - Server is not responding" 
+      };
+    }
+    
+    if (error.code === 'ERR_NETWORK') {
+      return { 
+        success: false, 
+        error: "Network error - Cannot reach server" 
+      };
+    }
+    
+    return { 
+      success: false, 
+      error: "Server is not accessible" 
+    };
+  }
 };

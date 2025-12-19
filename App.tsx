@@ -93,6 +93,14 @@ export default function App() {
           user,
           authToken,
           signIn: (token: AuthToken) => {
+            console.log("=== AUTH TOKEN GENERATED ===");
+            console.log("Token:", token.token);
+            console.log("User ID:", token.user.id);
+            console.log("User Name:", token.user.name);
+            console.log("User Email:", token.user.email);
+            console.log("Expires At:", new Date(token.expiresAt).toLocaleString());
+            console.log("Full Token Object:", JSON.stringify(token, null, 2));
+            console.log("============================");
             setAuthToken(token);
             setUser(token.user);
             setIsLoggedIn(true);

@@ -13,6 +13,7 @@ import {
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { testApiConnection } from "../services/api";
 
 type Props = { isDarkMode?: boolean; navigation: any };
 
@@ -362,7 +363,7 @@ export default function SettingsScreen({ isDarkMode = false, navigation }: Props
               <Feather name="chevron-right" size={20} color={colors.subtext} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionRowLast} onPress={() => setAboutModalVisible(true)}>
+            <TouchableOpacity style={[styles.actionRow, { borderBottomColor: colors.border }]} onPress={() => setAboutModalVisible(true)}>
               <View style={styles.settingLeft}>
                 <View style={[styles.settingIcon, { backgroundColor: isDarkMode ? "#10b98130" : "#d1fae5" }]}>
                   <Feather name="info" size={18} color="#10b981" />
@@ -370,6 +371,29 @@ export default function SettingsScreen({ isDarkMode = false, navigation }: Props
                 <View style={styles.settingText}>
                   <Text style={[styles.settingTitle, { color: colors.text }]}>About App</Text>
                   <Text style={[styles.settingSubtitle, { color: colors.subtext }]}>Version 1.0.0</Text>
+                </View>
+              </View>
+              <Feather name="chevron-right" size={20} color={colors.subtext} />
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={styles.actionRowLast} 
+              onPress={async () => {
+                Alert.alert("Testing API", "Check your console for results...");
+                const result = await testApiConnection();
+                Alert.alert(
+                  result.success ? "✓ API Test Passed" : "✗ API Test Failed",
+                  result.message
+                );
+              }}
+            >
+              <View style={styles.settingLeft}>
+                <View style={[styles.settingIcon, { backgroundColor: isDarkMode ? "#f59e0b30" : "#fef3c7" }]}>
+                  <Feather name="wifi" size={18} color="#f59e0b" />
+                </View>
+                <View style={styles.settingText}>
+                  <Text style={[styles.settingTitle, { color: colors.text }]}>Test API Connection</Text>
+                  <Text style={[styles.settingSubtitle, { color: colors.subtext }]}>Verify Reqres.in API works</Text>
                 </View>
               </View>
               <Feather name="chevron-right" size={20} color={colors.subtext} />

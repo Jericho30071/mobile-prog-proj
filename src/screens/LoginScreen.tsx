@@ -16,7 +16,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { AUTH_COLORS, authShared } from "../styles/authStyles";
 import { useAuth } from "../navigation/AuthContext";
-import { login } from "../services/authService";
+import { login, testApiConnectivity } from "../services/authService";
 
 type Props = { navigation: any };
 
@@ -119,18 +119,18 @@ export default function LoginScreen({ navigation }: Props) {
               </View>
             )}
 
-            {/* Email Input */}
+            {/* Email/ID Number Input */}
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email Address</Text>
+              <Text style={styles.inputLabel}>Email or ID Number</Text>
               <View style={[styles.inputRow, errors.email && styles.inputError]}>
-                <Ionicons name="mail-outline" size={20} color={errors.email ? "#dc2626" : AUTH_COLORS.subtext} />
+                <Ionicons name="person-outline" size={20} color={errors.email ? "#dc2626" : AUTH_COLORS.subtext} />
                 <TextInput
                   style={styles.input}
-                  placeholder="Enter your email"
+                  placeholder="Enter your email or ID number"
                   placeholderTextColor={AUTH_COLORS.subtext}
                   value={email}
                   onChangeText={handleEmailChange}
-                  keyboardType="email-address"
+                  keyboardType="default"
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!loading}
